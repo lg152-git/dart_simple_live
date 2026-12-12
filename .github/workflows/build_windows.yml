@@ -33,6 +33,12 @@ jobs:
           git log -1 --format="commit: %H%nshort:  %h%nauthor: %an <%ae>%ndate:   %ad%nsubject: %s"
           echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Install unzip (fix subosito flutter-action on Windows)
+        shell: pwsh
+        run: |
+          choco install unzip --no-progress -y
+          $env:Path += ";C:\ProgramData\chocolatey\bin"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
