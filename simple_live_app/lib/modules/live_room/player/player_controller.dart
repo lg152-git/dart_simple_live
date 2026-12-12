@@ -811,7 +811,6 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         await setLandscapeOrientation();
       }
     } else {
-      _windowMaximizedBeforeFullScreen = await windowManager.isMaximized();
       await _applyWindowsFullScreenChrome();
       await windowManager.setFullScreen(true);
       await _waitForWindowsFullScreenState(true);
