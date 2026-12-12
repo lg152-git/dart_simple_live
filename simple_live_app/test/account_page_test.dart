@@ -6,6 +6,7 @@ import 'package:simple_live_app/modules/mine/account/account_page.dart';
 import 'package:simple_live_app/services/bilibili_account_service.dart';
 import 'package:simple_live_app/services/douyin_account_service.dart';
 import 'package:simple_live_app/services/douyu_account_service.dart';
+
 import 'package:simple_live_app/services/kuaishou_account_service.dart';
 
 class _FakeBiliBiliAccountService extends BiliBiliAccountService {

@@ -24,7 +24,11 @@ void main() {
           name: '射击游戏',
           parentId: 'games',
           children: [
-            LiveSubCategory(id: 'valorant', name: '无畏契约', parentId: 'shooting'),
+            LiveSubCategory(
+              id: 'valorant',
+              name: '无畏契约',
+              parentId: 'shooting',
+            ),
           ],
         ),
       ],

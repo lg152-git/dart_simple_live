@@ -54,6 +54,12 @@ class FlutterWindow : public Win32Window {
       shortcut_channel_;
   LONG_PTR windowed_style_ = 0;
   LONG_PTR windowed_ex_style_ = 0;
+  // Window placement (showCmd + rcNormalPosition) captured before fullscreen.
+  // While maximized, GetWindowPlacement still reports the true pre-maximize
+  // restore bounds, so restoring it after fullscreen brings back the exact
+  // previous state; without this, the fullscreen round trip pollutes the
+  // restore bounds to the monitor size and un-maximizing keeps a huge window.
+  WINDOWPLACEMENT saved_placement_ = {};
   bool fullscreen_chrome_applied_ = false;
   bool shortcut_capture_enabled_ = false;
   // The Flutter view child window that owns keyboard focus and whose IME

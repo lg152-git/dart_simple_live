@@ -12,12 +12,12 @@ class DouyinSite implements LiveSite {
   String id = "douyin";
 
   @override
-  String name = "抖音直播";
+  String name = "鎶栭煶鐩存挱";
 
   @override
   LiveDanmaku getDanmaku() => DouyinDanmaku();
 
-  /// 使用 QQBrowser User-Agent（参考 DouyinLiveRecorder）
+  /// 娴ｈ法鏁?QQBrowser User-Agent閿涘牆寮懓?DouyinLiveRecorder閿?
   static const String kDefaultUserAgent = PlatformIdentity.douyinUserAgent;
 
   static const String kDefaultReferer = "https://live.douyin.com";
@@ -27,23 +27,23 @@ class DouyinSite implements LiveSite {
   static final Map<String, String> _webCookieCache = <String, String>{};
   static final Map<String, DateTime> _webCookieCacheAt = <String, DateTime>{};
 
-  /// 默认 Cookie - 只需要 ttwid 字段即可获取所有画质（包括蓝光）
-  /// 经过测试验证，LOGIN_STATUS=1 等其他字段都是可选的
+  /// 榛�6�0�?Cookie - 鍙渶瑕?ttwid 瀛楁鍗冲彲鑾峰彇鎵€鏈夌敾璐紙鍖呮嫭钃濆厜锛?
+  /// 缂佸繗绻冨ù瀣槸妤犲矁鐦夐敍瀛GIN_STATUS=1 缁涘鍙炬禒鏍х摟濞堢敻鍏橀弰顖氬讲闁娈?
   static const String kDefaultCookie =
       "ttwid=1%7CB1qls3GdnZhUov9o2NxOMxxYS2ff6OSvEWbv0ytbES4%7C1680522049%7C280d802d6d478e3e78d0c807f7c487e7ffec0ae4e5fdd6a0fe74c3c6af149511";
 
-  /// 用户设置的 cookie
+  /// 閻劍鍩涚拋鍓х枂閻?cookie
   String cookie = "";
 
   void _logDebug(String msg) {
-    // 同时使用 print 和 CoreLog 确保日志输出
+    // 閸氬本妞傛担璺ㄦ暏 print 閸?CoreLog 绾喕绻氶弮銉ョ箶鏉堟挸鍤?
     print("[Douyin] $msg");
     CoreLog.d("[Douyin] $msg");
   }
 
   void _logElapsed(String label, Stopwatch stopwatch) {
     stopwatch.stop();
-    _logDebug("$label 耗时 ${stopwatch.elapsedMilliseconds}ms");
+    _logDebug("$label 閼版妞?${stopwatch.elapsedMilliseconds}ms");
   }
 
   Map<String, dynamic> _newRequestHeaders({
@@ -162,7 +162,7 @@ class DouyinSite implements LiveSite {
       List<LiveSubCategory> subs = [];
       var id = '${item["partition"]["id_str"]},${item["partition"]["type"]}';
 
-      // 递归处理所有子分类（支持多级嵌套）
+      // 闁帒缍婃径鍕倞閹碘偓閺堝鐡欓崚鍡欒閿涘牊鏁幐浣割樋缁狙冪サ婵傛绱?
       for (var subItem in item["sub_partition"]) {
         var subCategory = _parseSubCategory(subItem, id);
         subs.add(subCategory);
@@ -193,13 +193,13 @@ class DouyinSite implements LiveSite {
     return categories;
   }
 
-  /// 递归解析子分类（支持多级嵌套）
+  /// 闁帒缍婄憴锝嗙€界€涙劕鍨庣猾浼欑礄閺€顖涘瘮婢舵氨楠囧畵灞筋殰閿?
   LiveSubCategory _parseSubCategory(dynamic item, String parentId) {
     var id = '${item["partition"]["id_str"]},${item["partition"]["type"]}';
     final name = asT<String?>(item["partition"]["title"]) ?? "";
     List<LiveSubCategory> children = [];
 
-    // 递归处理子分类的子分类（第三级、第四级...）
+    // 闁帒缍婃径鍕倞鐎涙劕鍨庣猾鑽ゆ畱鐎涙劕鍨庣猾浼欑礄缁楊兛绗佺痪褋鈧胶顑囬崶娑氶獓...閿?
     final subPartitions = item["sub_partition"] as List? ?? [];
     for (var subItem in subPartitions) {
       children.add(_parseSubCategory(subItem, id));
@@ -221,7 +221,7 @@ class DouyinSite implements LiveSite {
     );
   }
 
-  String? _pickPartitionImageUrl(dynamic data) {
+  static String? _pickPartitionImageUrl(dynamic data) {
     if (data == null) {
       return null;
     }
@@ -269,7 +269,7 @@ class DouyinSite implements LiveSite {
     return null;
   }
 
-  String? _resolveCategoryValue(
+  static String? _resolveCategoryValue(
     dynamic source,
     List<String> keys, {
     int depth = 0,
@@ -304,7 +304,126 @@ class DouyinSite implements LiveSite {
     return null;
   }
 
-  Map<String, String?> _resolveDouyinCategoryInfo(dynamic roomData) {
+  static final RegExp _numericTokenPattern = RegExp(r'^\d+$');
+
+  /// 将不同写法的抖音分区 ID 统一规整为 `"<partitionId>,<partitionType>"`：
+  /// - `"1010016,1"` -> `"1010016,1"`
+  /// - `"4_103_1_2_1_1010016"` / `"1_1010016"` -> `"1010016,1"`
+  /// - `"1010016"` -> `"1010016,1"`（默认 sub-partition type=1）
+  /// 分区 ID 与 type 必须为纯数字，否则返回 null。
+  static ({String partitionId, String partitionType})? parseCategoryId(
+    String raw,
+  ) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (trimmed.contains(',')) {
+      final parts = trimmed.split(',');
+      final id = parts.first.trim();
+      if (id.isEmpty || !_numericTokenPattern.hasMatch(id)) {
+        return null;
+      }
+      final type = parts.length > 1 && parts[1].trim().isNotEmpty
+          ? parts[1].trim()
+          : '1';
+      if (!_numericTokenPattern.hasMatch(type)) {
+        return null;
+      }
+      return (partitionId: id, partitionType: type);
+    }
+    if (trimmed.contains('_')) {
+      final parts = trimmed
+          .split('_')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (parts.length >= 2 &&
+          _numericTokenPattern.hasMatch(parts[parts.length - 1]) &&
+          _numericTokenPattern.hasMatch(parts[parts.length - 2])) {
+        return (
+          partitionId: parts[parts.length - 1],
+          partitionType: parts[parts.length - 2],
+        );
+      }
+    }
+    if (!_numericTokenPattern.hasMatch(trimmed)) {
+      return null;
+    }
+    return (partitionId: trimmed, partitionType: '1');
+  }
+
+  static String normalizeCategoryId(String raw) {
+    final parsed = parseCategoryId(raw);
+    if (parsed == null) {
+      return '';
+    }
+    return '${parsed.partitionId},${parsed.partitionType}';
+  }
+
+  static String _appendCategoryTypeIfNeeded(String? id, String? type) {
+    final cleanId = id?.trim() ?? '';
+    if (cleanId.isEmpty) {
+      return '';
+    }
+    if (cleanId.contains(',')) {
+      return normalizeCategoryId(cleanId);
+    }
+    final cleanType = type?.trim() ?? '';
+    if (cleanType.isNotEmpty) {
+      return '$cleanId,$cleanType';
+    }
+    return cleanId;
+  }
+
+  static String? _cleanNonZeroCategoryId(String? raw) {
+    final clean = raw?.trim();
+    if (clean == null || clean.isEmpty || clean == '0' || clean == '-1') {
+      return null;
+    }
+    return clean;
+  }
+
+  static dynamic _unwrapPartitionNode(dynamic node) {
+    if (node is Map && node["partition"] is Map) {
+      return node["partition"];
+    }
+    return node is Map ? node : null;
+  }
+
+  static String? _extractGameTagFromStream(Map<dynamic, dynamic> room) {
+    final streamUrl = room["stream_url"];
+    if (streamUrl is! Map) return null;
+    final sdkData = streamUrl["live_core_sdk_data"];
+    if (sdkData is! Map) return null;
+    final pullData = sdkData["pull_data"];
+    if (pullData is! Map) return null;
+    final rawStreamData = pullData["stream_data"];
+    if (rawStreamData is! String || rawStreamData.isEmpty) {
+      return null;
+    }
+    try {
+      final decoded = jsonDecode(rawStreamData);
+      if (decoded is! Map) return null;
+      final common = decoded["common"];
+      if (common is! Map) return null;
+      final rawTrace = common["common_trace"];
+      final trace = rawTrace is String && rawTrace.isNotEmpty
+          ? jsonDecode(rawTrace)
+          : rawTrace;
+      if (trace is! Map) return null;
+      final sceneTags = trace["SceneTags"];
+      if (sceneTags is! Map) return null;
+      return _cleanNonZeroCategoryId(sceneTags["douyin_game_tag"]?.toString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Map<String, String?> resolveCategoryInfo(
+    dynamic roomData, {
+    dynamic container,
+  }) {
     final room = roomData is Map ? roomData : <String, dynamic>{};
     final partitionRoadMap =
         room["partition_road_map"] ?? room["partitionRoadMap"];
@@ -361,11 +480,11 @@ class DouyinSite implements LiveSite {
     const marker = r'\"categoryData\":';
     final markerIndex = html.indexOf(marker);
     if (markerIndex < 0) {
-      throw CoreError("抖音分类数据解析失败");
+      throw CoreError("閹舵牠鐓堕崚鍡欒閺佺増宓佺憴锝嗙€芥径杈Е");
     }
     final arrayStart = html.indexOf("[", markerIndex);
     if (arrayStart < 0) {
-      throw CoreError("抖音分类数据解析失败");
+      throw CoreError("閹舵牠鐓堕崚鍡欒閺佺増宓佺憴锝嗙€芥径杈Е");
     }
     final escapedArray = _extractEscapedJsonArray(html, arrayStart);
     final normalizedJson = '{"categoryData":$escapedArray}'
@@ -408,7 +527,7 @@ class DouyinSite implements LiveSite {
         }
       }
     }
-    throw CoreError("抖音分类数据解析失败");
+    throw CoreError("閹舵牠鐓堕崚鍡欒閺佺増宓佺憴锝嗙€芥径杈Е");
   }
 
   List _resolveCategoryRoomData(dynamic result) {
@@ -416,15 +535,15 @@ class DouyinSite implements LiveSite {
       throw CoreError("", statusCode: 444);
     }
     if (result is! Map) {
-      throw CoreError("抖音分类接口返回异常");
+      throw CoreError("直播间已下播或不存在");
     }
     final data = result["data"];
     if (data is! Map) {
-      throw CoreError("抖音分类接口返回异常，可能已触发访问限制");
+      throw CoreError("直播间已下播或不存在，无法获取数据");
     }
     final rooms = data["data"];
     if (rooms is! List) {
-      throw CoreError("抖音分类接口返回异常，可能已触发访问限制");
+      throw CoreError("直播间已下播或不存在，无法获取数据");
     }
     return rooms;
   }
@@ -552,12 +671,12 @@ class DouyinSite implements LiveSite {
   Future<LiveRoomDetail> getRoomDetail({required String roomId}) async {
     final stopwatch = Stopwatch()..start();
     try {
-      // 有两种roomId，一种是webRid，一种是roomId
-      // roomId是一次性的，用户每次重新开播都会生成一个新的roomId
-      // roomId一般长度为19位，例如：7376429659866598196
-      // webRid是固定的，用户每次开播都是同一个webRid
-      // webRid一般长度为11-12位，例如：416144012050
-      // 这里简单进行判断，如果roomId长度小于15，则认为是webRid
+      // 閺堝琚辩粔宄硂omId閿涘奔绔寸粔宥嗘ЦwebRid閿涘奔绔寸粔宥嗘ЦroomId
+      // roomId閺勵垯绔村▎鈩冣偓褏娈戦敍宀€鏁ら幋閿嬬槨濞嗭繝鍣搁弬鏉跨磻閹绢參鍏樻导姘辨晸閹存劒绔存稉顏呮煀閻ㄥ墔oomId
+      // roomId娑撯偓閼割剟鏆辨惔锔胯礋19娴ｅ稄绱濇笟瀣洤閿?376429659866598196
+      // webRid鏄浐��氱殑锛岢�敤鎴锋瘡娆��紑鎾兘鏄悓涓€涓獁ebRid
+      // webRid娑撯偓閼割剟鏆辨惔锔胯礋11-12娴ｅ稄绱濇笟瀣洤閿?16144012050
+      // 鏉╂瑩鍣风粻鈧崡鏇＄箻鐞涘苯鍨介弬顓ㄧ礉婵″倹鐏塺oomId闂€鍨鐏忓繋绨?5閿涘苯鍨拋銈勮礋閺勭椇ebRid
       if (roomId.length <= 16) {
         var webRid = roomId;
         return await getRoomDetailByWebRid(webRid);
@@ -569,33 +688,33 @@ class DouyinSite implements LiveSite {
     }
   }
 
-  /// 通过roomId获取直播间信息
-  /// - [roomId] 直播间ID
-  /// - 返回直播间信息
+  /// 閫氳繃roomId鑾峰彇鐩存挱闂翠俊鎭?
+  /// - [roomId] 鐩存挱闂碔D
+  /// - 鏉╂柨娲栭惄瀛樻尡闂傜繝淇婇幁?
   Future<LiveRoomDetail> getRoomDetailByRoomId(String roomId) async {
     final stopwatch = Stopwatch()..start();
-    // 读取房间信息
+    // 鐠囪褰囬幋鍧楁？娣団剝浼?
     var roomData = await _getRoomDataByRoomId(roomId);
     final room = roomData["data"]?["room"];
     if (room is! Map) {
-      throw CoreError("抖音直播间数据为空，可能是房间不存在、未开播或被风控限制");
+      throw CoreError("请求失败，房间数据为空");
     }
 
-    // 通过房间信息获取WebRid
+    // 闁俺绻冮幋鍧楁？娣団剝浼呴懢宄板絿WebRid
     var webRid = room["owner"]["web_rid"].toString();
 
-    // 读取用户唯一ID，用于弹幕连接
-    // 似乎这个参数不是必须的，先随机生成一个
+    // 鐠囪褰囬悽銊﹀煕閸烆垯绔碔D閿涘瞼鏁ゆ禍搴¤剨楠炴洝绻涢幒?
+    // 浼间箮杩欎釜鍙傛暟涓嶆槸蹇呴』鐨勶紝鍏堥殢鏈虹敓鎴愪竴涓?
     //var userUniqueId = await _getUserUniqueId(webRid);
     var userUniqueId = generateRandomNumber(12).toString();
 
     var owner = room["owner"];
-    final categoryInfo = _resolveDouyinCategoryInfo(room);
+    final categoryInfo = DouyinSite.resolveCategoryInfo(room);
 
     var status = asT<int?>(room["status"]) ?? 0;
 
-    // roomId是一次性的，用户每次重新开播都会生成一个新的roomId
-    // 所以如果roomId对应的直播间状态不是直播中，就通过webRid获取直播间信息
+    // roomId閺勵垯绔村▎鈩冣偓褏娈戦敍宀€鏁ら幋閿嬬槨濞嗭繝鍣搁弬鏉跨磻閹绢參鍏樻导姘辨晸閹存劒绔存稉顏呮煀閻ㄥ墔oomId
+    // 鎵€浠ュ鏋渞oomId瀵瑰簲鐨勭洿鎾棿鐘舵€佷笉鏄洿鎾腑锛屽氨閫氳繃webRid鑾峰彇鐩存挱闂翠俊鎭?
     if (status == 4) {
       var result = await getRoomDetailByWebRid(webRid);
       _logElapsed("getRoomDetailByRoomId($roomId) redirect", stopwatch);
@@ -603,7 +722,7 @@ class DouyinSite implements LiveSite {
     }
 
     var roomStatus = status == 2;
-    // 主要是为了获取cookie,用于弹幕websocket连接
+    // 娑撴槒顩﹂弰顖欒礋娴滃棜骞忛崣鏈縪okie,閻劋绨鐟扮websocket鏉╃偞甯?
     var danmakuCookie = await _getDanmakuCookie(webRid);
 
     final detail = LiveRoomDetail(
@@ -636,9 +755,9 @@ class DouyinSite implements LiveSite {
     return detail;
   }
 
-  /// 通过WebRid获取直播间信息
-  /// - [webRid] 直播间RID
-  /// - 返回直播间信息
+  /// 閫氳繃WebRid鑾峰彇鐩存挱闂翠俊鎭?
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
+  /// - 鏉╂柨娲栭惄瀛樻尡闂傜繝淇婇幁?
   Future<LiveRoomDetail> getRoomDetailByWebRid(String webRid) async {
     final stopwatch = Stopwatch()..start();
     try {
@@ -656,21 +775,24 @@ class DouyinSite implements LiveSite {
     return result;
   }
 
-  /// 通过WebRid访问直播间API，从API中获取直播间信息
-  /// - [webRid] 直播间RID
-  /// - 返回直播间信息
+  /// 闁俺绻僕ebRid鐠佸潡妫堕惄瀛樻尡闂傜PI閿涘奔绮燗PI娑擃叀骞忛崣鏍纯閹绢參妫挎穱鈩冧紖
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
+  /// - 鏉╂柨娲栭惄瀛樻尡闂傜繝淇婇幁?
   Future<LiveRoomDetail> _getRoomDetailByWebRidApi(String webRid) async {
     final stopwatch = Stopwatch()..start();
-    // 读取房间信息
+    // 鐠囪褰囬幋鍧楁？娣団剝浼?
     var data = await _getRoomDataByApi(webRid);
 
     var roomData = data["data"][0];
     var userData = data["user"];
     var roomId = roomData["id_str"].toString();
-    final categoryInfo = _resolveDouyinCategoryInfo(roomData);
+    final categoryInfo = DouyinSite.resolveCategoryInfo(
+      roomData,
+      container: data,
+    );
 
-    // 读取用户唯一ID，用于弹幕连接
-    // 似乎这个参数不是必须的，先随机生成一个
+    // 鐠囪褰囬悽銊﹀煕閸烆垯绔碔D閿涘瞼鏁ゆ禍搴¤剨楠炴洝绻涢幒?
+    // 浼间箮杩欎釜鍙傛暟涓嶆槸蹇呴』鐨勶紝鍏堥殢鏈虹敓鎴愪竴涓?
     //var userUniqueId = await _getUserUniqueId(webRid);
     var userUniqueId = generateRandomNumber(12).toString();
 
@@ -678,7 +800,7 @@ class DouyinSite implements LiveSite {
 
     var roomStatus = (asT<int?>(roomData["status"]) ?? 0) == 2;
 
-    // 主要是为了获取cookie,用于弹幕websocket连接
+    // 娑撴槒顩﹂弰顖欒礋娴滃棜骞忛崣鏈縪okie,閻劋绨鐟扮websocket鏉╃偞甯?
     var danmakuCookie = await _getDanmakuCookie(webRid);
     final detail = LiveRoomDetail(
       roomId: webRid,
@@ -714,14 +836,14 @@ class DouyinSite implements LiveSite {
     return detail;
   }
 
-  /// 通过WebRid访问直播间网页，从网页HTML中获取直播间信息
-  /// - [webRid] 直播间RID
-  /// - 返回直播间信息
+  /// 闁俺绻僕ebRid鐠佸潡妫堕惄瀛樻尡闂傚缍夋い纰夌礉娴犲海缍夋い绀朤ML娑擃叀骞忛崣鏍纯閹绢參妫挎穱鈩冧紖
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
+  /// - 鏉╂柨娲栭惄瀛樻尡闂傜繝淇婇幁?
   Future<LiveRoomDetail> _getRoomDetailByWebRidHtml(String webRid) async {
     final stopwatch = Stopwatch()..start();
     var roomData = await _getRoomDataByHtml(webRid);
     
-    // 安全地获取房间信息，添加空值检查
+    // 瀹夊叏鍦拌幏鍙栨埧闂翠俊鎭紝娣诲姞绌哄€兼鏌?
     final roomStore = roomData["roomStore"];
     if (roomStore == null) {
       throw CoreError("抖音直播间数据异常：roomStore 为空，可能该用户不存在或未开播");
@@ -734,22 +856,22 @@ class DouyinSite implements LiveSite {
     
     var room = roomInfo["room"];
     if (room == null) {
-      throw CoreError("抖音直播间数据异常：room 为空，可能该用户 '$webRid' 不存在或从未开播");
+      throw CoreError("抖音直播间数据异常：room 为空，可能该用户不存在或未开播（$webRid）");
     }
     
     var roomId = room["id_str"]?.toString();
     if (roomId == null || roomId.isEmpty) {
-      throw CoreError("抖音直播间数据异常：无法获取房间ID");
+      throw CoreError("閹舵牠鐓堕惄瀛樻尡闂傚瓨鏆熼幑顔肩磽鐢潻绱伴弮鐘崇《閼惧嘲褰囬幋鍧楁？ID");
     }
     
     var userUniqueId = resolveUserUniqueIdFromRoomData(roomData);
 
     var owner = room["owner"];
     var anchor = roomInfo["anchor"];
-    final categoryInfo = _resolveDouyinCategoryInfo(room);
+    final categoryInfo = DouyinSite.resolveCategoryInfo(room);
     var roomStatus = (asT<int?>(room["status"]) ?? 0) == 2;
 
-    // 主要是为了获取cookie,用于弹幕websocket连接
+    // 娑撴槒顩﹂弰顖欒礋娴滃棜骞忛崣鏈縪okie,閻劋绨鐟扮websocket鏉╃偞甯?
     var danmakuCookie = await _getDanmakuCookie(webRid);
 
     final detail = LiveRoomDetail(
@@ -823,8 +945,8 @@ class DouyinSite implements LiveSite {
     return value.isEmpty ? null : value;
   }
 
-  /// 读取用户的唯一ID
-  /// - [webRid] 直播间RID
+  /// 鐠囪褰囬悽銊﹀煕閻ㄥ嫬鏁稉鈧琁D
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
   // ignore: unused_element
   Future<String> _getUserUniqueId(String webRid) async {
     try {
@@ -835,8 +957,8 @@ class DouyinSite implements LiveSite {
     }
   }
 
-  /// 进入直播间前需要先获取cookie
-  /// - [webRid] 直播间RID
+  /// 杩涘叆鐩存挱闂村墠闇€瑕佸厛鑾峰彇cookie
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
   Future<String> _getWebCookie(String webRid) async {
     final requestHeaders = Map<String, dynamic>.from(await getRequestHeaders());
     final baseCookie = _getCookieHeaderValue(requestHeaders);
@@ -846,7 +968,7 @@ class DouyinSite implements LiveSite {
     if (cachedAt != null &&
         cachedValue != null &&
         DateTime.now().difference(cachedAt) < _webCookieCacheTtl) {
-      _logDebug("_getWebCookie($webRid) 使用缓存");
+      _logDebug("_getWebCookie($webRid) 娴ｈ法鏁ょ紓鎾崇摠");
       return cachedValue;
     }
     final stopwatch = Stopwatch()..start();
@@ -859,7 +981,7 @@ class DouyinSite implements LiveSite {
       );
     } catch (e) {
       if (baseCookie.isNotEmpty) {
-        _logDebug("获取直播间 Web Cookie 的 HEAD 请求失败，使用已保存 Cookie 继续：$e");
+        _logDebug("鑾峰彇鐩存挱�?Web Cookie �?HEAD 璇锋眰澶辫触锛屼娇鐢ㄥ凡淇濆�?Cookie 缁х画�?e");
         _webCookieCache[cacheKey] = baseCookie;
         _webCookieCacheAt[cacheKey] = DateTime.now();
         _logElapsed("_getWebCookie($webRid) fallback", stopwatch);
@@ -892,8 +1014,8 @@ class DouyinSite implements LiveSite {
     return dyCookie;
   }
 
-  /// 通过webRid获取直播间Web信息
-  /// - [webRid] 直播间RID
+  /// 閫氳繃webRid鑾峰彇鐩存挱闂碬eb淇℃�?
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
   Future<Map> _getRoomDataByHtml(String webRid) async {
     final stopwatch = Stopwatch()..start();
     var dyCookie = await _getWebCookie(webRid);
@@ -914,7 +1036,7 @@ class DouyinSite implements LiveSite {
       throw CoreError("抖音直播间页面返回为空，请稍后再试");
     }
     if (!result.contains(r'\"state\"')) {
-      throw CoreError("抖音直播间页面数据不可用，可能是访问受限或页面结构已变化");
+      throw CoreError("閹舵牠鐓堕惄瀛樻尡闂傛挳銆夐棃銏℃殶閹诡喕绗夐崣顖滄暏閿涘苯褰查懗鑺ユЦ鐠佸潡妫堕崣妤呮閹存牠銆夐棃銏㈢波閺嬪嫬鍑￠崣妯哄");
     }
 
     var renderData =
@@ -923,7 +1045,7 @@ class DouyinSite implements LiveSite {
         ).firstMatch(result)?.group(0) ??
         "";
     if (renderData.isEmpty) {
-      throw CoreError("抖音直播间页面数据解析失败，请稍后再试");
+      throw CoreError("抖音直播间数据解析失败，请稍后再试");
     }
     var str = renderData
         .trim()
@@ -933,35 +1055,35 @@ class DouyinSite implements LiveSite {
     final renderDataJson = json.decode(str);
     final state = renderDataJson["state"];
     if (state is! Map) {
-      throw CoreError("抖音直播间页面状态数据异常");
+      throw CoreError("请求失败，数据解析异常");
     }
     _logElapsed("_getRoomDataByHtml($webRid) parse", parseStopwatch);
     _logElapsed("_getRoomDataByHtml($webRid)", stopwatch);
     return state;
   }
 
-  /// 通过webRid获取直播间Web信息
-  /// - [webRid] 直播间RID
+  /// 閫氳繃webRid鑾峰彇鐩存挱闂碬eb淇℃�?
+  /// - [webRid] 閻╁瓨鎸遍梻纰D
   Future<Map> _getRoomDataByApi(String webRid) async {
     final stopwatch = Stopwatch()..start();
     final result = await _requestWithCustomCookieFallback(
-      label: "抖音房间接口",
+      label: "抖音取房",
       request: (cookieValue) =>
           _requestRoomDataByApi(webRid, cookieValue: cookieValue),
       hasData: _hasWebRoomData,
     );
 
     if (result is! Map) {
-      throw Exception("抖音接口返回格式异常");
+      throw Exception("请求失败，响应格式异常");
     }
 
     final data = result["data"];
     if (data is! Map) {
-      throw CoreError("抖音直播间数据为空，请稍后再试");
+      throw CoreError("请求失败，数据解析异常");
     }
     final rooms = data["data"];
     if (rooms is! List || rooms.isEmpty) {
-      throw CoreError("抖音直播间数据为空，可能是房间不存在、未开播或被风控限制");
+      throw CoreError("请求失败：房间列表为空");
     }
 
     _logElapsed("_getRoomDataByApi($webRid)", stopwatch);
@@ -1008,11 +1130,11 @@ class DouyinSite implements LiveSite {
     return result;
   }
 
-  /// 通过roomId获取直播间信息
+  /// 通过 roomId 获取直播间信息
   /// - [roomId] 直播间ID
   Future<Map> _getRoomDataByRoomId(String roomId) async {
     final result = await _requestWithCustomCookieFallback(
-      label: "抖音 reflow 接口",
+      label: "抖音 reflow 取房",
       request: (cookieValue) =>
           _requestRoomDataByRoomId(roomId, cookieValue: cookieValue),
       hasData: _hasReflowRoomData,
@@ -1033,13 +1155,13 @@ class DouyinSite implements LiveSite {
       if (customPlaybackCookie.isEmpty) {
         rethrow;
       }
-      _logDebug("$label 使用自定义 Cookie 请求失败，使用匿名 ttwid 重试：$error");
+      _logDebug("$label 自定义 Cookie 请求失败，改用 ttwid 重试");
       return request(_defaultPlaybackCookie());
     }
     if (customPlaybackCookie.isEmpty || hasData(result)) {
       return result;
     }
-    _logDebug("$label 返回空数据，使用匿名 ttwid 重试一次");
+    _logDebug("$label 自定义 Cookie 请求数据不完整，改用 ttwid 重试");
     return request(_defaultPlaybackCookie());
   }
 
@@ -1175,7 +1297,7 @@ class DouyinSite implements LiveSite {
     //     detail.data["live_core_sdk_data"]["pull_data"]["stream_data"])["data"];
 
     qualities.sort((a, b) => b.sort.compareTo(a.sort));
-    _logDebug("获取到的画质列表: ${qualities.map((q) => q.quality).toList()}");
+    _logDebug("閼惧嘲褰囬崚鎵畱閻㈡槒宸濋崚妤勩€? ${qualities.map((q) => q.quality).toList()}");
     _logElapsed("getPlayQualites(${detail.roomId})", stopwatch);
     return qualities;
   }
@@ -1186,7 +1308,7 @@ class DouyinSite implements LiveSite {
     required LivePlayQuality quality,
   }) async {
     final stopwatch = Stopwatch()..start();
-    // 返回列表的副本，防止外部 clear() 影响原始数据
+    // 鏉╂柨娲栭崚妤勩€冮惃鍕閺堫剨绱濋梼鍙夘剾婢舵牠鍎?clear() 瑜板崬鎼烽崢鐔奉潗閺佺増宓?
     final result = LivePlayUrl(urls: List<String>.from(quality.data));
     _logElapsed("getPlayUrls(${detail.roomId}, ${quality.quality})", stopwatch);
     return result;
@@ -1255,7 +1377,7 @@ class DouyinSite implements LiveSite {
       if (dyCookie.isEmpty) {
         rethrow;
       }
-      _logDebug("抖音搜索预取 Cookie 的 HEAD 请求失败，使用已保存 Cookie 继续：$e");
+      _logDebug("鎶栭煶鎼滅储棰勫�?Cookie �?HEAD 璇锋眰澶辫触锛屼娇鐢ㄥ凡淇濆�?Cookie 缁х画�?e");
     }
     if (headResp != null) {
       headResp.headers["set-cookie"]?.forEach((element) {
@@ -1291,10 +1413,10 @@ class DouyinSite implements LiveSite {
       },
     );
     if (result == "" || result == 'blocked') {
-      throw Exception("抖音直播搜索被限制，请稍后再试");
+      throw Exception("请求失败，响应格式异常");
     }
     if (result is Map && result["status_code"] == 2483) {
-      throw Exception("抖音搜索需要登录，请在账号管理中通过网页登录或手动配置完整抖音 Cookie");
+      throw Exception("鎶栭煶鎼滅储闇€瑕佺櫥褰曪紝璇峰湪璐﹢�彿绠＄悊涓€氳繃缃戦��鐧诲綍鎴栨墜鍔ㄩ厤缃畬鏁存姈�?Cookie");
     }
     var items = <LiveRoomItem>[];
     for (var item in result["data"] ?? []) {
@@ -1408,7 +1530,7 @@ class DouyinSite implements LiveSite {
         }
         lastError = e;
         if (i == 0) {
-          _logDebug("getLiveStatus($targetId) 第1路失败，尝试第2路：$e");
+          _logDebug("getLiveStatus($targetId) 缁?鐠侯垰銇戠拹銉礉鐏忔繆鐦粭?鐠侯垽绱?e");
         }
       }
     }
@@ -1426,7 +1548,7 @@ class DouyinSite implements LiveSite {
       final roomData = roomList.first;
       return _isDouyinLiveStatus(roomData);
     }
-    throw CoreError("抖音直播状态数据为空");
+      throw CoreError("请求失败，数据解析异常");
   }
 
   Future<bool?> _getLiveStatusByRoomId(String roomId) async {
@@ -1598,7 +1720,7 @@ class DouyinSite implements LiveSite {
             userLevel: userLevel,
             userLevelText: userLevel == null || userLevel <= 0
                 ? null
-                : "财富 $userLevel",
+                : "鐠愩垹鐦?$userLevel",
             userLevelIcon: _firstImageUrl(payGrade["new_im_icon_with_level"]),
             fansLevel: fansLevel,
             fansName: fansData["club_name"]?.toString(),
@@ -1670,7 +1792,7 @@ class DouyinSite implements LiveSite {
     return "0";
   }
 
-  //生成指定长度的16进制随机字符串
+  //閻㈢喐鍨氶幐鍥х暰闂€鍨閻?6鏉╂稑鍩楅梾蹇旀簚鐎涙顑佹稉?
   String generateRandomString(int length) {
     var random = Random.secure();
     var values = List<int>.generate(length, (i) => random.nextInt(16));
@@ -1681,7 +1803,7 @@ class DouyinSite implements LiveSite {
     return stringBuffer.toString();
   }
 
-  // 生成随机的数字
+  // 閻㈢喐鍨氶梾蹇旀簚閻ㄥ嫭鏆熺€?
   int generateRandomNumber(int length) {
     var random = Random.secure();
     var values = List<int>.generate(length, (i) => random.nextInt(10));
@@ -1693,3 +1815,4 @@ class DouyinSite implements LiveSite {
         Random().nextInt(1000000000);
   }
 }
+

@@ -208,6 +208,10 @@ void FlutterWindow::ApplyFullscreenChrome() {
     if (current_style & WS_CAPTION) {
       windowed_style_ = current_style;
       windowed_ex_style_ = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+      // Save the window placement together with the styles: while maximized,
+      // rcNormalPosition still holds the true pre-maximize restore bounds.
+      saved_placement_.length = sizeof(WINDOWPLACEMENT);
+      GetWindowPlacement(hwnd, &saved_placement_);
     }
   }
   const auto style = windowed_style_ &
@@ -229,6 +233,12 @@ void FlutterWindow::RestoreWindowChrome() {
   SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
                    SWP_FRAMECHANGED);
+  // Restore the captured placement: showCmd and restore bounds come back
+  // together. A window that was maximized before fullscreen returns to
+  // maximized with untouched restore bounds; a normal window returns to its
+  // exact previous size and position.
+  saved_placement_.length = sizeof(WINDOWPLACEMENT);
+  SetWindowPlacement(hwnd, &saved_placement_);
   fullscreen_chrome_applied_ = false;
 }
 
